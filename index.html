@@ -249,6 +249,20 @@
   .swap-txt small{ display:block; font-size:12.5px; color:var(--text-muted); margin-top:2px; }
   .swap-txt .swap-tag{ color:var(--yellow); font-weight:700; }
   .swap-opt.dup{ opacity:.6; }
+  .swap-other{ width:100%; margin-top:10px; flex-shrink:0; }
+  .swap-all{ height:calc(100vh - 40px); height:calc(100dvh - 40px); }
+  .swap-all-head{ display:flex; justify-content:space-between; margin-bottom:8px; }
+  .swap-card .swap-q{ width:100%; flex-shrink:0; margin-top:8px; font-size:16px; font-family:inherit; box-sizing:border-box; min-height:46px; padding:0 14px; border-radius:14px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); -webkit-appearance:none; appearance:none; }
+  .swap-group{ display:flex; flex-direction:column; gap:8px; flex-shrink:0; }
+  .swap-group[hidden], .swap-all .swap-opt[hidden]{ display:none; }
+  .swap-gh{ font-size:13px; font-weight:700; color:var(--text-muted); margin:6px 2px 0; }
+  .swap-all .swap-opt .box{ width:24px; height:24px; flex-shrink:0; border-radius:7px; border:2px solid var(--text-muted); display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:800; color:var(--surface); }
+  .swap-all .swap-opt.picked{ border-color:var(--yellow); }
+  .swap-all .swap-opt.picked .box{ background:var(--yellow); border-color:var(--yellow); }
+  .swap-none{ color:var(--text-muted); text-align:center; }
+  .swap-all-btns{ display:flex; gap:8px; margin-top:8px; flex-shrink:0; }
+  .swap-all-btns button{ flex:1; padding-left:8px; padding-right:8px; }
+  .swap-all-btns button:disabled{ opacity:.4; }
   /* Zielmuskeln */
   .mm-box{ background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:12px 12px 10px; margin:14px 0 4px; }
   .mm-h{ font-size:13px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:var(--text-muted); margin:0 2px 6px; }
@@ -1324,6 +1338,7 @@ let state = {
   watchForm: null, // offenes Formular für Watch-Werte
   calendarMonth: null, // {year, month} — null = aktueller Monat
   showRestDayPicker: false,
+  swapAll: null, swapOnce: false, // „Ganz andere Übung“: { picks:[ids] } · Tausch nur heute
   swapFor: null, swapPause: false, // Empfehlung tauschen: für welche Übung der Tausch-Dialog offen ist
   importing: false,
 };
@@ -2353,6 +2368,7 @@ const ICON_BY_NAME = {
   'Arnold Press': 'arnold-press',
   'Rudergerät': 'rower',
   'Stairmaster': 'stairmaster',
+  'Spinning': 'spin-bike',
   'Kniebeugen (Multipresse)': 'smith-squat',
   'Bankdrücken (Multipresse)': 'smith-bench',
   'Schrägbankdrücken (Multipresse)': 'smith-incline',
@@ -2375,7 +2391,7 @@ const CATEGORY_BY_NAME = {
   'Bankdrücken (Scheiben-Maschine)': 'Maschine', 'Latzug (Scheiben-Maschine)': 'Maschine', 'Schrägbankdrücken (Scheiben-Maschine)': 'Maschine', 'Latzug (Maschine)': 'Maschine'
 };
 // Cardio-Übungen (für nachträglich ergänzte Einträge) und Cardio ohne Strecke (Stockwerke statt km)
-const CARDIO_NAMES = new Set(['Fahrrad fahren', 'Laufband', 'Joggen', 'Crosstrainer', 'Rudergerät', 'Stairmaster']);
+const CARDIO_NAMES = new Set(['Fahrrad fahren', 'Laufband', 'Joggen', 'Crosstrainer', 'Rudergerät', 'Stairmaster', 'Spinning']);
 const CARDIO_METRIC_BY_NAME = { 'Stairmaster': 'floors' };
 // Halte-Übungen: erfasst werden Sekunden statt Wiederholungen (gespeichert im Feld reps).
 // Mobility: Dehn-/Beweglichkeitsübungen (Halten in Sekunden) — zählen nicht in Sätze, Volumen, Rekorde oder Stillstand.
@@ -2406,15 +2422,21 @@ const MACHINE_BY_NAME = {
   'Beinpresse 39': '39',
   'Beinpresse 38': '38',
   'Cable Crossover': '11',
-  'Bizeps-Curls (Maschine)': '24',
+  'Bizeps-Curls (Maschine)': '24 / 25',   // zwei gleiche Geräte, verschiedene Hersteller
   'Butterfly (Maschine)': '26',
   'Reverse Butterfly (Maschine)': '26',
   'Negativbankdrücken': '44',
   'Schrägbankdrücken': '45',
   'Bankdrücken': '46 / 47',
-  'Kniebeugen': '41',
-  'Schulterdrücken Langhantel': '41',
-  'Rudern vorgebeugt': '41',
+  // Gerät 41 ist die Multipresse (12/2026) – die freien Langhantel-Übungen haben keine Gerätenummer
+  'Kniebeugen (Multipresse)': '41',
+  'Bankdrücken (Multipresse)': '41',
+  'Schrägbankdrücken (Multipresse)': '41',
+  'Schulterdrücken (Multipresse)': '41',
+  'Rudern vorgebeugt (Multipresse)': '41',
+  'Wadenheben (Multipresse)': '41',
+  'Rumänisches Kreuzheben (Multipresse)': '41',
+  'Bulgarian Split Squat (Multipresse)': '41',
   'Dips (gestützt)': '18',
   'Klimmzüge (gestützt)': '18',
   'Chest Press (Maschine)': '28',
@@ -2655,7 +2677,7 @@ const MUSCLE_BY_NAME = {
   'Rumänisches Kreuzheben (Multipresse)': 'Beinbeuger / Gesäß',
   'Bulgarian Split Squat (Multipresse)': 'Quadrizeps / Gesäß',
   'Fahrrad fahren': 'Ausdauer · Beine', 'Laufband': 'Ausdauer · Beine', 'Joggen': 'Ausdauer · Beine',
-  'Crosstrainer': 'Ausdauer · Ganzkörper', 'Rudergerät': 'Ausdauer · Ganzkörper', 'Stairmaster': 'Ausdauer · Beine'
+  'Crosstrainer': 'Ausdauer · Ganzkörper', 'Rudergerät': 'Ausdauer · Ganzkörper', 'Stairmaster': 'Ausdauer · Beine', 'Spinning': 'Ausdauer · Beine'
 };
 
 // Varianten-Umschalter für Übungen, bei denen die Art der Belastung variiert
@@ -2782,7 +2804,7 @@ const CATALOG_IDS = {
   'Skull Crusher': 'skull-crusher', 'Enges Bankdrücken': 'enges-bankdruecken', 'Bank-Dips (Trizeps)': 'bank-dips', 'Scott-Curls (SZ-Stange)': 'scott-curls',
   'Diamant-Liegestütze': 'diamant-liegestuetze', 'Konzentrationscurl': 'konzentrationscurl', 'French Press mit Langhantel': 'french-press-langhantel',
   // Cardio
-  'Fahrrad fahren': 'fahrrad', 'Laufband': 'laufband', 'Joggen': 'joggen', 'Crosstrainer': 'crosstrainer', 'Rudergerät': 'rudergeraet', 'Stairmaster': 'stairmaster',
+  'Fahrrad fahren': 'fahrrad', 'Laufband': 'laufband', 'Joggen': 'joggen', 'Crosstrainer': 'crosstrainer', 'Rudergerät': 'rudergeraet', 'Stairmaster': 'stairmaster', 'Spinning': 'spinning',
   // Mobility / Dehnen
   'Katze-Kuh': 'katze-kuh', 'Kindhaltung': 'kindhaltung', 'Weltbeste Dehnung': 'weltbeste-dehnung', 'Hüftbeuger-Dehnung': 'hueftbeuger-dehnung',
   'Tiefe Hocke halten': 'tiefe-hocke', 'Beinrückseite dehnen': 'beinrueckseite-dehnen', 'Brust- und Schulterdehnung': 'brust-schulter-dehnung',
@@ -2831,7 +2853,7 @@ function defaultDays(){
   const E = (name, extra) => ({ id: CATALOG_IDS[name], name, ...(extra || {}) });
   return [
     { id:'ruecken', name:'Rücken', exercises: withIcons([
-      E('Klimmzüge'), E('Latzug', { latzugMerged:true, latzugV2:true, latzugRescue:true }), E('Rudern vorgebeugt'), E('Kreuzheben'), E('Überzüge am Kabel'), E('T-Bar Rudern'),
+      E('Klimmzüge'), E('Latzug', { latzugMerged:true, latzugV2:true, latzugRescue:true }), E('Kreuzheben'), E('Überzüge am Kabel'), E('T-Bar Rudern'),
       E('Rückenstrecken (Maschine)'), E('Klimmzüge (gestützt)'), E('Rudern am Kabelturm'), E('Einarmiges Rudern am Kabelturm'), E('Rudern (Maschine) 10'),
       E('Rudern (Maschine) 17'), E('Sitzendes Kabelrudern')
     ])},
@@ -2840,13 +2862,13 @@ function defaultDays(){
       E('Negativbankdrücken'), E('Chest Press (Maschine)'), E('Bankdrücken Kurzhantel'), E('Schrägbankdrücken Kurzhantel')
     ])},
     { id:'beine', name:'Beine', exercises: withIcons([
-      E('Kniebeugen'), E('Beinpresse'), E('Beinpresse 40 (Linear)'), E('Hack Squat'), E('Beinpresse 38'), E('Beinstrecker'), E('Wadenheben'), E('Beinbeuger sitzend'),
+      E('Beinpresse'), E('Beinpresse 40 (Linear)'), E('Hack Squat'), E('Beinpresse 38'), E('Beinstrecker'), E('Wadenheben'), E('Beinbeuger sitzend'),
       E('Beinbeuger (Life Fitness)'), E('Ausfallschritte'), E('Hüftabduktion (Maschine)'), E('Hüftadduktion (Maschine)'), E('Gesäß-Kickback (Maschine)'),
       E('Rumpfrotation (Maschine)'), E('Bauchpresse gerade/seitlich (Maschine)'), E('Bauchpresse (Maschine)'), E('Gesäß-Kickback am Kabel'), E('Abduktion stehend am Kabel'),
       E('Pull-Through am Kabel'), E('Kabel-Crunch (kniend)'), E('Holzhacker am Kabel')
     ])},
     { id:'schultern', name:'Schultern', exercises: withIcons([
-      E('Schulterdrücken Langhantel'), E('Schulterdrücken Kurzhantel'), E('Schulterpresse (Maschine)'), E('Seitheben'), E('Face Pulls'), E('Reverse Butterfly (Maschine)'),
+      E('Schulterdrücken Kurzhantel'), E('Schulterpresse (Maschine)'), E('Seitheben'), E('Face Pulls'), E('Reverse Butterfly (Maschine)'),
       E('Kabel-Seitheben'), E('Aufrechtes Rudern am Kabel'), E('Shrugs am Kabel'), E('Seitheben (Maschine)'), E('Frontheben am Kabel'), E('Reverse Fly', { rfV2:true })
     ])},
     { id:'arme', name:'Arme', exercises: withIcons([
@@ -2902,7 +2924,7 @@ const EXTRA_EXERCISES = {
     'Arnold Press', 'Schulterdrücken (Multipresse)', 'Einarmiger Reverse Fly'],
   arme: ['Diamant-Liegestütze', 'Trizeps-Kickback', 'Stehende Bizeps-Curls am Kabel', 'Bizeps-Curls Kurzhantel', 'Bizeps-Curls mit Stange', 'Trizeps-Drücken einarmig am Kabel', 'Trizeps über Kopf am Kabel', 'Hammer-Curls am Kabel', 'Bizeps-Curls einarmig am Kabel', 'Reverse Curls am Kabel',
     'Skull Crusher', 'Enges Bankdrücken', 'Bank-Dips (Trizeps)', 'Scott-Curls (SZ-Stange)', 'Konzentrationscurl', 'French Press mit Langhantel'],
-  cardio: ['Crosstrainer', 'Rudergerät', 'Stairmaster']
+  cardio: ['Crosstrainer', 'Rudergerät', 'Stairmaster', 'Spinning']
 };
 
 function migrateDays(days){
@@ -3113,6 +3135,8 @@ function migrateDays(days){
     // Icons für bereits gespeicherte Übungen nachtragen, die noch keins haben
     day.exercises.forEach(ex => {
       if(ex.name === 'Latzug (Maschine)' && ex.machine === '10' && !ex.machineFix8){ ex.machine = '8'; ex.machineFix8 = true; changed = true; }
+      // 12/2026: Bizeps-Maschine gibt es zweimal (24 und 25, verschiedene Hersteller) – nur den alten Standardwert ergänzen, eigene Einträge bleiben
+      if(ex.name === 'Bizeps-Curls (Maschine)' && ex.machine === '24' && !ex.machineFix9){ ex.machine = '24 / 25'; ex.machineFix9 = true; changed = true; }
       if(!ex.iconCustom && ICON_BY_NAME[ex.name] && ex.icon !== ICON_BY_NAME[ex.name]){
         ex.icon = ICON_BY_NAME[ex.name];
         changed = true;
@@ -3328,6 +3352,8 @@ async function catalogCleanupIfNeeded(){
 const LATZUG_V2_MOVE = { 'breit-vorne': 'breit', 'eng-vorne': 'eng' };          // Kabel waagerecht von vorn → Rudern am Kabelturm
 const LATZUG_V2_KEEP = { 'breit-oben': 'breit-brust', 'eng-oben': 'eng-brust' }; // Kabel von oben → bleibt Latzug
 const ROW_TOWER = 'Rudern am Kabelturm';
+// Gerät 41 = Multipresse: freie Übung → Multipresse-Übung
+const SMITH_41 = [['Kniebeugen', 'Kniebeugen (Multipresse)'], ['Rudern vorgebeugt', 'Rudern vorgebeugt (Multipresse)'], ['Schulterdrücken Langhantel', 'Schulterdrücken (Multipresse)']];
 const allEx = () => (state.days || []).flatMap(d => d.exercises);
 const cloneSessions = l => (Array.isArray(l) ? l : []).map(se => ({ ...se, sets: (se.sets || []).map(st => ({ ...st })) }));
 const setSig = (date, st) => [date, st.weight, st.reps, st.repsL, st.repsR, st.distance, st.duration, st.floors, st.variant || ''].join('|');
@@ -3563,7 +3589,48 @@ async function catalogV150IfNeeded(){
       }
       rf.sided = false; rf.rfV2 = true; changedDays = true;
     }
+    // 2b) Gerät 41 ist die Multipresse: freie Langhantel-Übungen mit Gerät 41 waren Multipresse-Übungen.
+    //     Verlauf → Multipresse-Übung (zuerst dort gespeichert, doppelte Sätze nur einmal), dann verschwindet die freie Übung.
+    //     Freie Übungen ohne Gerät 41 bleiben unberührt.
+    const planMove = {};
+    for(const [freeName, smithName] of SMITH_41){
+      for(const fr of allEx().filter(e => e.name === freeName && String(e.machine || '').replace(/\s/g, '') === '41')){
+        const day = state.days.find(d => d.exercises.includes(fr)); if(!day) continue;
+        const smith = ensureEx(smithName, fr);
+        const keepV = new Set((smith.variants || []).map(v => v.value));
+        const from = cloneSessions(state.logs[fr.id]).map(se => {
+          const out = { ...se, sets: se.sets.map(st => { const c = { ...st }; if(c.variant && !keepV.has(c.variant)) delete c.variant; return c; }) };
+          if(out.equipment === 'Langhantel') delete out.equipment;
+          return out;
+        });
+        if(from.length && !(await saveLog(smith.id, mergeSessionLists(state.logs[smith.id], from)))) continue;
+        // Das alte Verlaufs-Dokument ist jetzt nachweislich doppelt: erst löschen, wenn die Multipresse-Übung sicher gespeichert ist
+        if(state.logs[fr.id]) dropOldLog(fr.id, smith.id);
+        if(!String(smith.machine || '').trim() && !smith.machineCleared) smith.machine = '41';
+        day.exercises = day.exercises.filter(e => e !== fr);
+        if(!Array.isArray(day.seeded)) day.seeded = [];
+        if(!day.seeded.includes(freeName)) day.seeded.push(freeName);
+        planMove[fr.id] = smith.id;
+        changedDays = true;
+      }
+    }
     if(changedDays) await saveDays(state.days);
+    // Trainingsplan: Einträge der umgestellten Übungen zeigen auf die Multipresse-Übung (doppelte im selben Tag fallen weg)
+    const pgM = state.profile && state.profile.programm;
+    if(Object.keys(planMove).length && pgM && isPlainObj(pgM.plan) && Object.values(pgM.plan).some(l => (l || []).some(x => planMove[x.exId]))){
+      await updateProfile(p => {
+        const pp = { ...p.programm, plan: {} };
+        Object.entries(p.programm.plan || {}).forEach(([d, l]) => {
+          const seen = new Set(), out = [];
+          (l || []).forEach(x => { const id = planMove[x.exId] || x.exId; if(seen.has(id)) return; seen.add(id); out.push(planMove[x.exId] ? { ...x, exId: id } : x); });
+          pp.plan[d] = out;
+        });
+        // Wochen-Check-Anpassungen (Schlüssel „Tag/Übung“) wandern mit, sofern die Multipresse-Übung keine eigene hat
+        if(isPlainObj(pp.adj)){ const na = {}; Object.entries(pp.adj).forEach(([k, v]) => { const i = k.indexOf('/'), e = i < 0 ? k : k.slice(i + 1); if(i < 0 || !planMove[e]) { na[k] = v; return; } const nk = k.slice(0, i + 1) + planMove[e]; if(!(nk in pp.adj)) na[nk] = v; }); pp.adj = na; }
+        return { ...p, programm: pp };
+      });
+    }
+    if(Object.keys(planMove).length) remapTransientIds(planMove);
     // 3) Einheitliche IDs (inkl. Verlauf, Plan) + übrig gebliebene alte Dokumente nach einem Abbruch
     await retryIdMoves();
     await normalizeExerciseIds();
@@ -3753,7 +3820,7 @@ const CATEGORY_BY_ICON = {
   'arm-curl-machine':'Maschine', 'torso-rotation':'Maschine', 'oblique-crunch':'Maschine', 'ab-machine':'Maschine', 'row-machine':'Maschine', 'glute-machine':'Maschine',
   'dumbbell':'Kurzhantel', 'dumbbell-fly':'Kurzhantel',
   'pullup-bar':'Eigengewicht', 'dip-bars':'Eigengewicht',
-  'bike':'Cardio', 'treadmill':'Cardio', 'outdoor-run':'Cardio', 'crosstrainer':'Cardio',
+  'bike':'Cardio', 'spin-bike':'Cardio', 'treadmill':'Cardio', 'outdoor-run':'Cardio', 'crosstrainer':'Cardio',
   'dumbbell-bench-incline':'Kurzhantel',
   'assisted-dip':'Maschine', 'assisted-pullup':'Maschine', 'chest-press':'Maschine',
   'lunge':'Kurzhantel', 'db-shoulder-press':'Kurzhantel', 'db-curl':'Kurzhantel', 'db-kickback':'Kurzhantel', 'db-bench':'Kurzhantel',
@@ -4330,17 +4397,66 @@ function renderExMenuOverlay(){
     <button class="ghost" style="width:100%; margin-top:10px;" data-action="ex-menu-close">Schließen</button>
   </div></div>`;
 }
+// Worin sich sehr ähnliche Übungen unterscheiden (statt „gleiche Übung, anderes Gerät“)
+const SWAP_DIFF = {
+  'Rudern am Kabelturm': 'sitzend am Kabelturm, Kabel auf Brusthöhe',
+  'Sitzendes Kabelrudern': 'Ruder-Station mit Fußplatte, Kabel von unten',
+  'Einarmiges Rudern am Kabelturm': 'im Stehen, mit einer Hand',
+  'Rudern (Maschine) 10': 'Maschine mit Brustpolster',
+  'Rudern (Maschine) 17': 'Scheiben-Maschine mit Brustpolster',
+};
+function swapCheck(action, on, text){
+  return `<button class="swap-pause ${on ? 'on' : ''}" data-action="${action}" aria-pressed="${on ? 'true' : 'false'}"><span class="box">${on ? '✓' : ''}</span><span>${text}</span></button>`;
+}
+function setSwapCheck(b, on){
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const box = b.querySelector('.box'); if(box) box.textContent = on ? '✓' : '';
+}
+// Dauerhaft geht nur mit genau einer Übung, die der Plan auch führen kann (kein Cardio, nicht ausgeschlossen)
+function swapAllMustOnce(){ const p = (state.swapAll || {}).picks || []; return p.length > 1 || p.some(id => !progUsable(findExercise(id))); }
+function renderSwapAll(ex){
+  const inPlan = new Set(state.suggestedIds || []), picks = state.swapAll.picks;
+  const groups = state.days.map(d => {
+    const l = d.exercises.filter(e => e.id !== ex.id && !e.mobility && !inPlan.has(e.id) && !isDoneToday(e));
+    return l.length ? `<div class="swap-group"><div class="swap-gh">${esc(d.name)}</div>${l.map(e => {
+      const on = picks.includes(e.id), m = String(e.machine || '').trim();
+      return `<button class="swap-opt ${on ? 'picked' : ''}" data-action="swap-all-pick" data-to="${e.id}" aria-pressed="${on ? 'true' : 'false'}"><span class="swap-ic">${renderIcon(e.icon)}</span><span class="swap-txt"><b>${esc(e.name)}</b><small>${[m ? (/^\d/.test(m) ? 'Gerät ' : '') + esc(m) : '', esc(e.muscle || '')].filter(Boolean).join(' · ')}</small></span><span class="box">${on ? '✓' : ''}</span></button>`;
+    }).join('')}</div>` : '';
+  }).join('');
+  return `<div class="finish-overlay" data-action="swap-close"><div class="finish-card swap-card swap-all" data-action="swap-noop" role="dialog" aria-modal="true" aria-label="Ganz andere Übung wählen">
+    <div class="swap-all-head"><button class="link-btn" data-action="swap-all-back">‹ Zurück</button><button class="link-btn" data-action="swap-close">Abbrechen</button></div>
+    <h2>Andere Übung</h2>
+    <input id="swap-q" class="swap-q" type="search" placeholder="Name, Muskel oder Gerätenummer" autocomplete="off" aria-label="Übung suchen">
+    <div class="swap-list">${groups}<p class="swap-none" hidden>Nichts gefunden.</p></div>
+    ${swapCheck('swap-toggle-once', state.swapOnce, 'Nur heute tauschen')}
+    <div class="swap-all-btns"><button class="ghost" data-action="swap-all-add" ${picks.length ? '' : 'disabled'}>Zusätzlich</button><button class="primary" data-action="swap-all-go" ${picks.length ? '' : 'disabled'}>Tauschen</button></div>
+  </div></div>`;
+}
+document.addEventListener('input', e => {
+  if(!e.target || e.target.id !== 'swap-q') return;
+  const q = e.target.value.trim(), hit = q ? new Set(searchExercises(q, 999).map(h => h.ex.id)) : null;
+  let any = false;
+  document.querySelectorAll('.swap-all .swap-group').forEach(g => {
+    let n = 0;
+    g.querySelectorAll('.swap-opt').forEach(b => { const ok = !hit || hit.has(b.getAttribute('data-to')); b.hidden = !ok; if(ok) n++; });
+    g.hidden = !n; if(n) any = true;
+  });
+  const none = document.querySelector('.swap-all .swap-none'); if(none) none.hidden = any;
+  const list = document.querySelector('.swap-all .swap-list'); if(list) list.scrollTop = 0;
+});
 function renderSwapOverlay(){
   if(!state.swapFor || !state.suggestedIds || !['day', 'guided', 'prog'].includes(state.view)) return '';
   const prog = progRunToday();
   const day = state.days.find(d => d.id === state.currentDayId);
   const ex = prog ? findExercise(state.swapFor) : day && day.exercises.find(e => e.id === state.swapFor);
   if(!ex) return '';
+  if(prog && state.swapAll) return renderSwapAll(ex);
+  const onlyToday = prog && progItemsToday(progGet(), state.progRun.dayId).some(x => x.exId === ex.id && x.heute);
   const alts = (prog && progSwapAlternatives(ex)) || swapAlternatives(day, ex);
   const opt = (a, i) => {
     const e = a.e;
     const when = a.days === null ? 'noch nie gemacht' : a.days === 0 ? 'heute' : a.days === 1 ? 'vor 1 Tag' : `vor ${a.days} Tagen`;
-    const tag = a.dupOf ? `doppelt mit ${esc(a.dupOf.name)}` : a.sameBase ? 'gleiche Übung, andere Ausführung' : a.sameMove ? 'gleiche Übung, anderes Gerät' : a.sameMuscle ? 'gleicher Muskel' : '';
+    const tag = a.dupOf ? `doppelt mit ${esc(a.dupOf.name)}` : a.sameBase ? 'gleiche Übung, andere Ausführung' : a.sameMove ? (SWAP_DIFF[e.name] || 'gleiche Übung, anderes Gerät') : a.sameMuscle ? 'gleicher Muskel' : '';
     return `<button class="swap-opt ${i === 0 && !a.dupOf && (a.sameBase || a.sameMove || a.sameMuscle) ? 'best' : ''} ${a.dupOf ? 'dup' : ''}" data-action="swap-pick" data-to="${e.id}">
       <span class="swap-ic">${renderIcon(e.icon)}</span>
       <span class="swap-txt"><b>${esc(e.name)}</b><small>${tag ? `<span class="swap-tag">${tag}</span> · ` : ''}${e.muscle ? esc(e.muscle) + ' · ' : ''}${when}</small></span>
@@ -4348,21 +4464,28 @@ function renderSwapOverlay(){
   };
   return `<div class="finish-overlay" data-action="swap-close"><div class="finish-card swap-card" data-action="swap-noop" role="dialog" aria-modal="true" aria-label="${esc(ex.name)} tauschen">
     <h2>${esc(ex.name)} tauschen</h2>
-    <p>${alts.length ? (prog ? 'Nur vergleichbare Übungen. Der Tausch gilt ab jetzt in deinem Plan.' : 'Gleiche Muskeln stehen oben. Der Tausch gilt für heute.') : 'Alle anderen Übungen sind schon im Plan oder heute erledigt.'}</p>
-    ${alts.length ? `<div class="swap-list">${alts.map(opt).join('')}</div>` : `<button class="ghost" style="width:100%; margin-top:14px;" data-action="swap-remove">Ohne Ersatz aus dem Plan nehmen</button>`}
+    <p>${alts.length ? (prog ? (onlyToday ? 'Vergleichbare Übungen. Der Tausch gilt nur heute.' : 'Vergleichbare Übungen. Der Tausch gilt ab jetzt in deinem Plan – mit Haken nur heute.') : 'Gleiche Muskeln stehen oben. Der Tausch gilt für heute.') : prog ? 'Keine vergleichbare Übung mehr frei.' : 'Alle anderen Übungen sind schon im Plan oder heute erledigt.'}</p>
+    ${alts.length ? `<div class="swap-list">${alts.map(opt).join('')}</div>` : `<button class="ghost" style="width:100%; margin-top:14px;" data-action="swap-remove">${prog ? 'Heute ohne Ersatz weglassen' : 'Ohne Ersatz aus dem Plan nehmen'}</button>`}
+    ${prog ? `<button class="ghost swap-other" data-action="swap-all-open">Ganz andere Übung …</button>` : ''}
+    ${prog && !onlyToday && alts.length ? swapCheck('swap-toggle-once', state.swapOnce, 'Nur heute tauschen') : ''}
     <button class="swap-pause ${state.swapPause ? 'on' : ''}" data-action="swap-toggle-pause" aria-pressed="${state.swapPause ? 'true' : 'false'}"><span class="box">${state.swapPause ? '✓' : ''}</span><span>${esc(ex.name)} vorerst nicht mehr empfehlen</span></button>
     <button class="ghost" style="width:100%; margin-top:8px;" data-action="swap-close">Abbrechen</button>
   </div></div>`;
 }
-async function swapSuggested(fromId, toId){
+async function swapSuggested(fromId, toId, extraIds){
   const from = findExercise(fromId), to = toId ? findExercise(toId) : null;
   const pause = !!state.swapPause;
   const prog = progRunToday();
-  state.swapFor = null; state.swapPause = false;
+  const once = prog && (!toId || state.swapOnce || progItemsToday(progGet(), state.progRun.dayId).some(x => x.exId === fromId && x.heute));
+  const extra = prog ? (extraIds || []) : [];
+  state.swapFor = null; state.swapPause = false; state.swapAll = null; state.swapOnce = false;
   if(!from || !state.suggestedIds || !state.suggestedIds.includes(fromId)){ renderKeepInputs(); return; }
   state.suggestedIds = to ? state.suggestedIds.map(id => id === fromId ? toId : id) : state.suggestedIds.filter(id => id !== fromId);
   const dayT = prog ? null : state.days.find(d => d.exercises.some(e => e.id === fromId));
-  if(prog && to) await progSwap(fromId, toId);
+  if(prog){
+    if(once) await planHeuteSwap(fromId, toId); else await progSwap(fromId, toId);
+    if(extra.length) await addExtrasToday(extra, toId);
+  }
   if(dayT){ // merken, damit ein späteres Neuberechnen den Tausch beibehält
     const tw = planTweaks(dayT.id);
     if(!tw.excluded.includes(fromId)) tw.excluded.push(fromId);
@@ -4378,11 +4501,22 @@ async function swapSuggested(fromId, toId){
   if(state.expandedExerciseId === fromId && to) state.expandedExerciseId = toId;
   if(state.guided && state.guided.exId === fromId){
     const nx = toId || guidedNextId(fromId);
-    if(nx){ state.guided.exId = nx; state.expandedExerciseId = nx; } else { state.guided = null; state.view = 'day'; }
+    if(nx){
+      state.guided.exId = nx; state.expandedExerciseId = nx;
+      if(prog){ const ar = state.days.find(d => d.exercises.some(e => e.id === nx)); if(ar){ state.currentDayId = ar.id; state.guided.dayId = ar.id; } if(!state.logs[nx]) state.logs[nx] = []; }
+    } else { state.guided = null; state.view = 'day'; }
   }
   if(pause){ from.noSuggest = true; await saveDays(state.days); }
   renderKeepInputs();
-  toast(pause ? `${from.name} wird vorerst nicht mehr empfohlen – in der Übung wieder einschaltbar.` : to ? (prog ? `Getauscht: ${to.name} – gilt ab jetzt in deinem Plan.` : `Getauscht: ${to.name}`) : `${from.name} aus dem Plan genommen.`);
+  toast(pause ? `${from.name} wird vorerst nicht mehr empfohlen – in der Übung wieder einschaltbar.` : to ? (prog ? `Getauscht: ${to.name} – ${once ? 'nur heute' : 'gilt ab jetzt in deinem Plan'}.` : `Getauscht: ${to.name}`) : `${from.name} aus dem Plan genommen.`);
+}
+
+// Zusätzliche Übungen für heute, direkt nach der aktuellen
+async function addExtrasToday(ids, afterId){
+  await planHeuteAdd(ids, afterId);
+  const l = [...state.suggestedIds]; l.splice(l.indexOf(afterId) + 1, 0, ...ids); state.suggestedIds = l;
+  state.suggestVariants = { ...(state.suggestVariants || {}) }; state.suggestVariantNotes = { ...(state.suggestVariantNotes || {}) };
+  ids.forEach(id => { const sv = suggestVariantFor(findExercise(id), l); if(sv){ state.suggestVariants[id] = sv.value; state.suggestVariantNotes[id] = variantNote(sv); preselectSuggestedVariant(id); } });
 }
 
 async function openTodaySummary(){
@@ -6282,6 +6416,12 @@ function renderDaysView(){
   const pgNextId = pgH ? progNextId(pgH) : null, pgNext = pgNextId ? progDay(pgH, pgNextId) : null;
   const pgTodayId = pgH ? progDayOn(pgH, todayStr()) : null;
   const pgAfter = pgH && pgTodayId ? pgH.days[(pgH.days.findIndex(d => d.id === pgTodayId) + 1) % pgH.days.length] : null;
+  // Plan-Einheit heute: erst „erledigt“, wenn alle Übungen der Einheit fertig sind – nicht schon, wenn alle angefangenen fertig sind
+  const pgTodayItems = pgTodayId ? progItemsToday(pgH, pgTodayId).filter(x => !isCardio(x.ex)) : [];
+  const pgTodayDone = pgTodayItems.filter(x => isDoneToday(x.ex)).length;
+  const pgHeroDone = pgTodayId ? (pgTodayItems.length > 0 && pgTodayDone === pgTodayItems.length) : !!(trainedToday && trainedToday.allDone);
+  // Sätze/Übungen heute über die ganze Plan-Einheit (sie verteilt sich auf mehrere Bereiche)
+  const pgTodaySets = pgTodayItems.reduce((a, x) => a + todaySetsOf(x.ex.id).length, 0), pgTodayEx = pgTodayItems.filter(x => todaySetsOf(x.ex.id).length).length;
   const areaCards = state.days.map((d, i) => {
     const h = heatmap[i] || {};
     const isHero = !state.areasLoading && (trainedToday ? trainedToday.day.id === d.id : (!pgH && heroForCards && heroForCards.day.id === d.id));
@@ -6346,15 +6486,15 @@ function renderDaysView(){
   const freeToday = !!wplHero && ['free', 'optional', 'rest'].includes(wplHero.todayCell.type) && !state.restChallenge && !state.showRestDayPicker;
   const nextPlanned = wplHero ? wplHero.upcoming.find(c => c.date > todayStr()) : null;
   const pgWk = pgH ? progWeek(pgH) : null;
-  const pgItemsN = pgNext ? progItems(pgH, pgNext.id).length : 0;
+  const pgItemsN = pgNext ? progItemsToday(pgH, pgNext.id).length : 0;
   const heroCard = (pgH && pgNext && !state.areasLoading) ? (trainedToday ? `
     <div class="hero-c">
-      <div class="hero-label ${trainedToday.allDone ? 'done' : ''}">${trainedToday.allDone ? 'HEUTE ERLEDIGT ✓' : 'HEUTE IM TRAINING'}</div>
+      <div class="hero-label ${pgHeroDone ? 'done' : ''}">${pgHeroDone ? 'HEUTE ERLEDIGT ✓' : 'HEUTE IM TRAINING'}</div>
       <div class="hero-title">${esc(pgTodayId ? progDay(pgH, pgTodayId).name : trainedToday.day.name)}</div>
-      <div class="hero-meta">${trainedToday.sets} ${trainedToday.sets === 1 ? 'Satz' : 'Sätze'} · ${trainedToday.exCount} ${trainedToday.exCount === 1 ? 'Übung' : 'Übungen'}${pgAfter && pgAfter.id !== pgTodayId ? ` · nächstes Mal: ${esc(pgAfter.name)}` : ''}</div>
-      ${trainedToday.allDone
+      <div class="hero-meta">${pgTodayId && !pgHeroDone ? `${pgTodayDone} von ${pgTodayItems.length} Übungen fertig` : pgTodayId ? `${pgTodaySets} ${pgTodaySets === 1 ? 'Satz' : 'Sätze'} · ${pgTodayEx} ${pgTodayEx === 1 ? 'Übung' : 'Übungen'}` : `${trainedToday.sets} ${trainedToday.sets === 1 ? 'Satz' : 'Sätze'} · ${trainedToday.exCount} ${trainedToday.exCount === 1 ? 'Übung' : 'Übungen'}`}${pgAfter && pgAfter.id !== pgTodayId ? ` · nächstes Mal: ${esc(pgAfter.name)}` : ''}</div>
+      ${pgHeroDone
         ? `<button class="ghost start-btn" data-action="open-today-summary">Heute ansehen</button>`
-        : pgTodayId ? `<button class="primary start-btn" data-action="prog-open">Weiter trainieren ${ICO.arrow}</button>`
+        : pgTodayId ? `<button class="primary start-btn" data-action="prog-open">Weiter trainieren ${ICO.arrow}</button>${trainedToday.allDone ? `<button class="hero-rest-link" data-action="open-today-summary">Heute ansehen</button>` : ''}`
         : `<button class="primary start-btn" data-action="open-day" data-day="${trainedToday.day.id}">Weiter trainieren ${ICO.arrow}</button>`}
     </div>` : freeToday ? `
     <div class="hero-c">
@@ -7175,7 +7315,7 @@ function renderWeekPlanLine(wp){
 // Führt Übung für Übung durch den Tagesplan: Ziel anzeigen, Satz speichern, Pause startet von selbst.
 function guidedTargetSets(ex){
   if(isCardio(ex)) return 1;
-  if(progRunToday()){ const it = progItems(progGet(), state.progRun.dayId).find(x => x.ex.id === ex.id); if(it) return it.sets; }
+  if(progRunToday()){ const it = progItemsToday(progGet(), state.progRun.dayId).find(x => x.ex.id === ex.id); if(it) return it.sets; }
   const today = todayStr();
   const v = ex.variants ? (state.selectedVariant[ex.id] || ex.variants[0].value) : null;
   const past = filterSessionsForTrack(ex, state.logs[ex.id] || [], null, v).filter(s => s.date !== today && s.sets.length).sort((a, b) => a.date.localeCompare(b.date));
@@ -7677,6 +7817,12 @@ async function progEnsure(force){
     });
   }
   const built = progBuild({ split, keep, avoid });
+  // Selbst gewählte, ganz andere Übungen bleiben im laufenden Zyklus an ihrem Platz
+  if(old && old.plan && force !== 'fresh' && !newCycle) Object.entries(old.plan).forEach(([id, list]) => (list || []).forEach(x => {
+    const l = built.plan[id], e = findExercise(x.exId); if(!x.frei || !l || !e || !progUsable(e) || tooHard(x)) return;
+    const i = l.findIndex(y => y.i === x.i), j = l.findIndex(y => y.exId === x.exId);
+    if(i >= 0 && (j < 0 || j === i)) l[i] = { ...x };
+  }));
   const pg = { v: 1, split, days: built.days, plan: built.plan, sig,
     start: newCycle || !old || old.sig !== sig ? weekStart(todayStr()) : old.start,
     log: (old && old.log) || {} };
@@ -7696,6 +7842,7 @@ function progCoreGaps(pg, split){
   const usable = pat => state.days.some(d => d.exercises.some(e => progUsable(e) && progPattern(e) === pat));
   return defs.filter(d => {
     const list = pg.plan[d.id] || [];
+    if(list.some(x => x.frei)) return false;   // bewusst anders belegt
     if(!list.length || !d.slots.some(sl => sl.p.includes('bauch') && sl.p.some(usable))) return false;
     return !list.some(x => { const e = findExercise(x.exId); return e && isCoreEx(e); });
   }).map(d => d.id);
@@ -7715,6 +7862,46 @@ function progItems(pg, id){
     if(wk.deload) s = Math.max(1, Math.ceil(s / 2));
     return { ...x, ex, sets: s };
   }).filter(Boolean);
+}
+// Nur heute anders als im Plan: profile.planHeute = { date, dayId, swap:{planId: ersatzId}, add:[{id, after}], skip:[planId] }
+function planHeute(dayId){ const h = state.profile && state.profile.planHeute; return h && h.date === todayStr() && h.dayId === dayId ? h : null; }
+function progItemsToday(pg, id){
+  const items = progItems(pg, id), h = planHeute(id); if(!h) return items;
+  const skip = h.skip || [], swap = h.swap || {};
+  const out = items.filter(x => !skip.includes(x.exId)).map(x => {
+    const ex = swap[x.exId] && findExercise(swap[x.exId]);
+    return ex ? { ...x, exId: ex.id, ex, sets: isCardio(ex) ? 1 : x.sets, planId: x.exId, heute: true } : x;
+  });
+  (h.add || []).forEach(a => {
+    const ex = findExercise(a.id); if(!ex || out.some(x => x.exId === a.id)) return;
+    const it = { exId: ex.id, ex, pat: progPattern(ex), s: 3, r: 4, sets: isCardio(ex) ? 1 : progWeek(pg).deload ? 2 : 3, heute: true, extra: true };
+    const i = out.findIndex(x => x.exId === a.after || x.planId === a.after);
+    if(i < 0) out.push(it); else out.splice(i + 1, 0, it);
+  });
+  return out;
+}
+async function planHeuteChange(fn){
+  const dayId = state.progRun.dayId;
+  return updateProfile(p => {
+    const o = p.planHeute && p.planHeute.date === todayStr() && p.planHeute.dayId === dayId ? p.planHeute : {};
+    const h = { date: todayStr(), dayId, swap: { ...(o.swap || {}) }, add: (o.add || []).map(a => ({ ...a })), skip: [...(o.skip || [])] };
+    fn(h);
+    return { ...p, planHeute: h };
+  });
+}
+// toId null = heute weglassen
+function planHeuteSwap(fromId, toId){
+  return planHeuteChange(h => {
+    const a = h.add.findIndex(x => x.id === fromId);
+    h.add.forEach(x => { if(x.after === fromId && toId) x.after = toId; });
+    if(a >= 0){ if(toId) h.add[a].id = toId; else h.add.splice(a, 1); return; }
+    const key = Object.keys(h.swap).find(k => h.swap[k] === fromId) || fromId;
+    delete h.swap[key];
+    if(!toId) h.skip.push(key); else if(toId !== key) h.swap[key] = toId;
+  });
+}
+function planHeuteAdd(ids, afterId){
+  return planHeuteChange(h => { let after = afterId; ids.forEach(id => { h.add.push({ id, after }); after = id; }); });
 }
 // Welcher Plan-Tag war an einem Datum? Gespeichert beim Training – sonst geschätzt (mind. die Hälfte der Übungen gemacht)
 function progDayOn(pg, date){
@@ -7756,7 +7943,7 @@ function progWeeklySets(pg){
 async function startProgram(dayId, exId){
   const pg = progGet(); if(!pg) return;
   if(!(await requireLogs())) return;
-  const items = progItems(pg, dayId); if(!items.length) return;
+  const items = progItemsToday(pg, dayId); if(!items.length) return;
   state.progRun = { date: todayStr(), dayId };
   state.suggestedIds = items.map(x => x.ex.id);
   state.suggestReasons = {};
@@ -7775,7 +7962,7 @@ function progRunToday(){ return !!(state.progRun && state.progRun.date === today
 async function progOnSet(exId){
   if(!progRunToday()) return;
   const pg = progGet(), today = todayStr();
-  if(!pg || !(pg.plan[state.progRun.dayId] || []).some(x => x.exId === exId)) return;
+  if(!pg || !progItemsToday(pg, state.progRun.dayId).some(x => x.exId === exId)) return;
   if(pg.log && pg.log[today] === state.progRun.dayId) return;
   await updateProfile(p => ({ ...p, programm: { ...p.programm, log: { ...(p.programm.log || {}), [today]: state.progRun.dayId } } }));
 }
@@ -7783,18 +7970,24 @@ async function progOnSet(exId){
 async function progSwap(fromId, toId){
   const pg = progGet(); if(!pg) return false;
   const plan = {};
-  Object.entries(pg.plan).forEach(([id, list]) => plan[id] = list.map(x => x.exId === fromId && (!state.progRun || id === state.progRun.dayId) ? { ...x, exId: toId, manual: true } : x));
+  Object.entries(pg.plan).forEach(([id, list]) => plan[id] = list.map(x => {
+    if(x.exId !== fromId || (state.progRun && id !== state.progRun.dayId)) return x;
+    const to = findExercise(toId), pat = to && progPattern(to), n = { ...x, exId: toId, manual: true };
+    if(pat && pat !== x.pat){ n.pat = pat; n.frei = true; }   // selbst gewählt, anderes Muster als der Platz
+    return n;
+  }));
   return updateProfile(p => ({ ...p, programm: { ...p.programm, plan } }));
 }
 // Alternativen beim Tauschen im Plan: gleiches Muster aus allen Bereichen (bzw. die anderen Muster dieses Platzes)
 function progSwapAlternatives(ex){
   const pg = progGet(); if(!pg || !state.progRun) return null;
-  const item = (pg.plan[state.progRun.dayId] || []).find(x => x.exId === ex.id); if(!item) return null;
+  const item = progItemsToday(pg, state.progRun.dayId).find(x => x.exId === ex.id); if(!item) return null;
+  const pat = item.heute ? progPattern(ex) : item.pat;
   const inPlan = new Set(state.suggestedIds || []);
   const others = (state.suggestedIds || []).filter(id => id !== ex.id).map(id => findExercise(id)).filter(Boolean).map(o => ({ o, keys: planKeys(o) }));
   const today = todayStr();
   return state.days.flatMap(d => d.exercises)
-    .filter(e => e.id !== ex.id && !inPlan.has(e.id) && !isDoneToday(e) && progUsable(e) && progPattern(e) === item.pat)
+    .filter(e => e.id !== ex.id && !inPlan.has(e.id) && !isDoneToday(e) && progUsable(e) && progPattern(e) === pat)
     .map(e => {
       const eKeys = planKeys(e), dup = others.find(x => x.keys.some(k => eKeys.includes(k)));
       const last = lastDoneBefore(e, today), days = last ? Math.round((dayDate(today) - dayDate(last)) / 86400000) : null;
@@ -7891,7 +8084,7 @@ function progEffortNote(){
   return 'Jeder Satz bis kurz vors Muskelversagen – 1 bis 2 Wiederholungen sollten noch gehen.';
 }
 // Ziel „Ausgewogen“: am Ende jedes Trainings etwas Ausdauer – mit einem Cardio-Gerät aus der eigenen Übungsliste (nichts erfunden)
-const CARDIO_PREF = ['Laufband', 'Crosstrainer', 'Fahrrad fahren', 'Rudergerät', 'Stairmaster', 'Joggen'];
+const CARDIO_PREF = ['Laufband', 'Crosstrainer', 'Fahrrad fahren', 'Spinning', 'Rudergerät', 'Stairmaster', 'Joggen'];
 function cardioFinisher(){
   if(currentGoal() !== 'general' || !(state.profile && state.profile.ziel)) return null;
   const z = state.profile.ziel, place = z.place || 'studio';
@@ -8261,7 +8454,7 @@ function renderCoachView(){
 function renderProgView(){
   const pg = progGet();
   if(!pg){ state.view = 'days'; return renderDaysView(); }
-  const id = progShownId(pg), d = progDay(pg, id), wk = progWeek(pg), items = progItems(pg, id);
+  const id = progShownId(pg), d = progDay(pg, id), wk = progWeek(pg), items = progItemsToday(pg, id);
   const done = items.filter(x => isDoneToday(x.ex)).length, started = items.some(x => startedToday(x.ex));
   const coreMixed = items.some(x => isCoreEx(x.ex)) && items.some(x => !isCoreEx(x.ex));
   const rows = items.map((x, i) => {
@@ -8270,7 +8463,7 @@ function renderProgView(){
     const mach = ex.machine ? ` · ${/^\d/.test(String(ex.machine).trim()) ? 'Gerät ' : ''}${esc(ex.machine)}` : '';
     return coreHead + `<button class="swap-opt prog-row ${st}" data-action="prog-start" data-day="${esc(id)}" data-ex="${ex.id}">
       <span class="swap-ic">${renderIcon(ex.icon)}</span>
-      <span class="swap-txt"><b>${esc(ex.name)}</b><small>${x.sets} × ${progRepsText(ex)}${mach}</small></span>
+      <span class="swap-txt"><b>${esc(ex.name)}</b><small>${isCardio(ex) ? '' : x.sets + ' × '}${progRepsText(ex)}${mach}${x.heute ? ' · nur heute' : ''}</small></span>
       <span class="prog-st">${st === 'done' ? ICO.check : st === 'run' ? `${n}/${x.sets}` : '›'}</span>
     </button>`;
   }).join('');
@@ -8914,7 +9107,7 @@ const KRAFT_MET_AKTIV = 4.5;  // Krafttraining mit Pausen (mit Uhr-Werten abgegl
 function cardioKind(ex){
   if(ex.cardioMetric === 'floors' || ex.icon === 'stairmaster') return 'stufen';
   if(ex.icon === 'treadmill' || ex.icon === 'outdoor-run') return 'laufen';
-  if(ex.icon === 'bike') return 'rad';
+  if(ex.icon === 'bike' || ex.icon === 'spin-bike') return 'rad';
   if(ex.icon === 'crosstrainer') return 'cross';
   if(ex.icon === 'rower') return 'rudern';
   return 'sonst';
@@ -9286,6 +9479,7 @@ const HOWTO_BY_NAME = {
   'Joggen': 'Locker und gleichmäßig, kurze Schritte, aufrechter Oberkörper. Distanz und Zeit z.B. aus Strava eintragen.',
   'Crosstrainer': 'Aufrecht stehen, Arme und Beine gleichmäßig mitnehmen. Stufe so wählen, dass du die Zeit gut durchhältst.',
   'Rudergerät': 'Reihenfolge beim Zug: Beine – Oberkörper – Arme, beim Zurückgehen umgekehrt. Rücken gerade, Griff zum unteren Brustbein. Strecke in km eintragen (2000 m = 2), das Tempo wird pro 500 m angezeigt.',
+  'Spinning': 'Sattel auf Hüfthöhe einstellen (neben dem Rad stehend), Lenker etwa gleich hoch. Immer mit etwas Widerstand treten – das Schwungrad läuft nach. Bremsen: Widerstandsknopf nach unten drücken.',
   'Stairmaster': 'Aufrecht steigen, nur leicht am Geländer abstützen (nicht draufhängen), ganzen Fuß auf die Stufe setzen. Zeit eintragen, Stockwerke und Stufe optional.',
   // Neu 12/2026
   'Rudern am Kabelturm': 'Am Kabelturm sitzen, Oberschenkel unter das Polster, die Rolle steht vorn etwa auf Brusthöhe – das Kabel kommt waagerecht von vorn. Aufrecht bleiben, Brust raus. Griff waagerecht zur unteren Brust ziehen, Ellbogen nah am Körper nach hinten, Schulterblätter zusammen. Langsam nach vorn, bis die Arme gestreckt sind – ohne mit dem Oberkörper zu schwingen. Breit = Stange (mehr oberer Rücken und hintere Schulter), eng = V-Griff/Trapezgriff (mehr Mitte und Lat). Für den Lat von oben: „Latzug“.',
@@ -11917,6 +12111,9 @@ const HT_ART = {};
       ],
       st: ['Sattelhöhe: Unten ist das Bein fast gestreckt.', 'Gleichmäßig und rund treten, Oberkörper ruhig.', 'Widerstand so wählen, dass du dich noch unterhalten kannst.', 'Tipp: Schultern locker, nicht auf den Lenker stützen.'],
     };
+    // Spinning-Rad: gleiche Tretbewegung, eigene Hinweise (Schwungrad läuft nach, Notbremse am Knopf)
+    HT_ART['Spinning'] = { ...HT_ART['Fahrrad fahren'],
+      st: ['Sattel auf Hüfthöhe, Lenker etwa gleich hoch. Füße fest in die Pedale.', 'Rund und gleichmäßig treten, Oberkörper ruhig.', 'Widerstand am Knopf: immer etwas drauf – das Schwungrad läuft nach.', 'Stoppen: Knopf nach unten drücken (Notbremse).'] };
   }
   {
     const H = [30, 25], T = -84;
@@ -12357,6 +12554,7 @@ const HT_ART = {};
   D('Laufband', 'Not-Aus-Clip an der Kleidung festmachen. Band langsam starten, dann aufsteigen.', [['Not-Aus-Clip', ['H', 1.6, 1.4]], ['Bedienfeld', [52.5, 19]]],
     { set: { H: [27, 19.9], T: -89, face: 0, lN: [91, 89, -1], lF: [89, 91, 1], aN: [92, 84], aF: [88, 80] } });
   D('Fahrrad fahren', 'Sattel so hoch, dass das Bein unten fast gestreckt ist. Widerstand am Regler einstellen.', [['Sattelhöhe', [23.4, 35]], ['Widerstand', [41.6, 31.4]]]);
+  D('Spinning', 'Sattel neben dem Rad stehend auf Hüfthöhe stellen. Widerstand am Knopf – nach unten drücken bremst sofort.', [['Sattelhöhe', [23.4, 35]], ['Widerstand', [41.6, 31.4]]]);
   D('Crosstrainer', 'Ganzer Fuß auf die Pedale, bewegliche Griffe fassen. Stufe am Bedienfeld wählen.', [['Pedal', ['anN', 1.5, 2.6]], ['Griff', 'haN'], ['Bedienfeld', [50.5, 15]]]);
   D('Rudergerät', 'Füße in die Schlaufen, Gurt über den Fußballen. Widerstand an der Klappe am Rad – 3 bis 5 reicht.', [['Fußschlaufen', [46, 44]], ['Widerstand', [57, 37]], ['Griff', 'haN']]);
   D('Stairmaster', 'Die Stufen laufen nach unten weg. Geländer nur leicht zum Abstützen.', [['Geländer', [40, 25]], ['Stufen', [46, 47.8]]]);
@@ -12396,6 +12594,7 @@ const HT_ART = {};
     "Enges Bankdrücken": [[12.8, 15.8, "start", 9.89], [30.1, 19.5, "start", 15.6]],
     "Face Pulls": [[31.8, -2, "start", 13.67], [41.5, 10, "end", 5.13], [47.5, 46.8, "end", 13.44]],
     "Fahrrad fahren": [[6, 37.8, "start", 15.01], [44.3, 34, "start", 16.33]],
+    "Spinning": [[6, 37.8, "start", 15.01], [44.3, 34, "start", 16.33]],
     "Frontheben am Kabel": [[16.1, 49, "start", 15.64], [36.3, 22, "start", 6.27], [32.5, 45.3, "end", 13.44]],
     "Gesäß-Kickback am Kabel": [[47.5, 43.8, "end", 15.64], [7, 53.5, "start", 17.32], [47.5, 40, "end", 13.44]],
     "Gesäß-Kickback (Maschine)": [[0.8, 32.8, "start", 13.16], [36.8, 43.3, "end", 16.15], [40.5, 37.3, "start", 15.76], [45, 47, "end", 13.44]],
@@ -12683,6 +12882,8 @@ const HT_TIPS = {};
   // ---------- Cardio ----------
   T['Fahrrad fahren'] = { adj: ['Sattelhöhe: Bein unten fast gestreckt. Lenker so, dass du locker sitzt.'],
     err: ['Sattel zu tief – Knie schmerzen.', 'Zu hoher Widerstand.', 'Auf den Lenker stützen.'] };
+  T['Spinning'] = { adj: ['Sattel auf Hüfthöhe, Lenker etwa gleich hoch.', 'Füße fest in die Pedale bzw. Körbchen.'],
+    err: ['Ohne Widerstand schnell treten.', 'Mit den Füßen aus den Pedalen gehen, solange das Rad noch läuft.', 'Auf den Lenker stützen.'] };
   T['Laufband'] = { adj: ['Sicherheitsclip an die Kleidung klemmen.', 'Erst auf den Seitentritten starten.'],
     err: ['Am Geländer festhalten.', 'Zu nah an der Konsole laufen.', 'Bei laufendem Band absteigen.'] };
   T['Joggen'] = { err: ['Zu schnell starten.', 'Lange Schritte mit der Ferse voraus.', 'Ohne Aufwärmen.'] };
@@ -12842,7 +13043,7 @@ const MM_BY_NAME = {
   'Kniebeugen':[['quad','gesaess'],['adduktor','strecker']], 'Kniebeugen (Multipresse)':[['quad','gesaess'],['adduktor']],
   'Rumänisches Kreuzheben':[['beinbeuger','gesaess'],['strecker','unterarm']],
   // Cardio
-  'Laufband':[['quad','waden'],['gesaess','beinbeuger']], 'Joggen':[['quad','waden'],['gesaess','beinbeuger']], 'Fahrrad fahren':[['quad'],['gesaess','waden','beinbeuger']],
+  'Laufband':[['quad','waden'],['gesaess','beinbeuger']], 'Joggen':[['quad','waden'],['gesaess','beinbeuger']], 'Fahrrad fahren':[['quad'],['gesaess','waden','beinbeuger']], 'Spinning':[['quad','gesaess'],['waden','beinbeuger']],
   'Crosstrainer':[['quad','gesaess'],['waden','beinbeuger','lat']], 'Rudergerät':[['lat','ruecken_m','quad'],['beinbeuger','gesaess','bizeps','delt_h']], 'Stairmaster':[['gesaess','quad'],['waden','beinbeuger']],
   // Mobility: gedehnte Muskeln
   'Katze-Kuh':[['strecker'],['bauch']], 'Kindhaltung':[['lat','strecker'],[]], 'Weltbeste Dehnung':[['quad_m','adduktor'],['beinbeuger','ruecken_m']],
@@ -13513,6 +13714,8 @@ function ensureIconSprite(){
   document.body.appendChild(holder.firstElementChild);
 }
 
+// Spinning-Rad: wie das Fahrrad, dazu ein großes Schwungrad vorn
+EXERCISE_ICONS['spin-bike'] = '<circle cx="41" cy="50.6" r="8.6" fill="#3b3d47"/><circle cx="41" cy="50.6" r="8.6" fill="none" stroke="#9a978f" stroke-width="1.2"/><circle cx="41" cy="50.6" r="6.2" fill="none" stroke="#5d5c58" stroke-width=".8"/>' + EXERCISE_ICONS['bike'];
 function renderIcon(key){
   if(!key || !EXERCISE_ICONS[key]) return '';
   ensureIconSprite();
@@ -13731,7 +13934,7 @@ function cardioPace(ex, s){
     const p = s.duration / (s.distance * 2); let m = Math.floor(p), sec = Math.round((p - m) * 60); if(sec === 60){ m++; sec = 0; }
     return `${m}:${String(sec).padStart(2,'0')} /500 m`;
   }
-  if(ex.icon === 'bike' || ex.icon === 'crosstrainer'){
+  if(ex.icon === 'bike' || ex.icon === 'spin-bike' || ex.icon === 'crosstrainer'){
     return (s.distance / (s.duration / 60)).toFixed(1).replace('.', ',') + ' km/h';
   }
   const minPerKm = s.duration / s.distance;
@@ -14269,7 +14472,7 @@ function renderExerciseInner(day, ex, suggestedIds){
 
       const cardioLocation = state.selectedCardioLocation[ex.id] || 'drinnen';
       const floorsMode = cardio && ex.cardioMetric === 'floors';
-      const indoorOnly = floorsMode || ex.icon === 'rower';
+      const indoorOnly = floorsMode || ex.icon === 'rower' || ex.icon === 'spin-bike';
       const cardioExtraRow = cardio ? `
         <div class="variant-row">
           ${indoorOnly ? '' : `<button class="variant-btn ${cardioLocation==='drinnen'?'active':''}" data-action="select-cardio-location" data-ex="${ex.id}" data-value="drinnen">Drinnen</button>
@@ -14772,7 +14975,7 @@ function exerciseAliases(name){
   return [...(EXERCISE_ALIASES[name] || []), ...old];
 }
 // Suche: reine Zahl → Gerätenummer (auch "1 / 2"), sonst Name, andere Namen (z. B. „Deadlift“, alter Name) oder Muskel.
-function searchExercises(q){
+function searchExercises(q, max){
   q = q.trim().toLowerCase();
   if(!q) return [];
   const isNum = /^\d+$/.test(q);
@@ -14787,7 +14990,7 @@ function searchExercises(q){
   }));
   // Name zuerst, dann anderer Name, Ort, Muskel
   hits.sort((a, b) => b.score - a.score);
-  return hits.slice(0, 8);
+  return hits.slice(0, max || 8);
 }
 async function openExercise(dayId, exId, tab){
   const day = state.days.find(d => d.id === dayId); if(!day) return;
@@ -15080,7 +15283,7 @@ function attachHandlers(){
           toast(`${WD_LONG[c.i]}, ${fmtDate(c.date)}: ${what}`);
         }
       } else if(action === 'sug-swap'){
-        state.swapFor = el.getAttribute('data-ex'); state.swapPause = false;
+        state.swapFor = el.getAttribute('data-ex'); state.swapPause = false; state.swapAll = null; state.swapOnce = false;
         renderKeepInputs();
       } else if(action === 'swap-pick'){
         await swapSuggested(state.swapFor, el.getAttribute('data-to'));
@@ -15088,10 +15291,31 @@ function attachHandlers(){
         await swapSuggested(state.swapFor, null);
       } else if(action === 'swap-toggle-pause'){
         state.swapPause = !state.swapPause;
-        const b = el; b.classList.toggle('on', state.swapPause); b.setAttribute('aria-pressed', state.swapPause ? 'true' : 'false');
-        const box = b.querySelector('.box'); if(box) box.textContent = state.swapPause ? '✓' : '';
+        setSwapCheck(el, state.swapPause);
+      } else if(action === 'swap-toggle-once'){
+        if(state.swapAll && state.swapOnce && swapAllMustOnce()){ toast(state.swapAll.picks.length > 1 ? 'Mehrere Übungen gehen nur für heute.' : 'Diese Übung geht nur für heute.'); return; }
+        state.swapOnce = !state.swapOnce; setSwapCheck(el, state.swapOnce);
+      } else if(action === 'swap-all-open'){
+        state.swapAll = { picks: [] }; state.swapOnce = true; renderKeepInputs();
+      } else if(action === 'swap-all-back'){
+        state.swapAll = null; state.swapOnce = false; renderKeepInputs();
+      } else if(action === 'swap-all-pick'){
+        if(!state.swapAll) return;
+        const id = el.getAttribute('data-to'), p = state.swapAll.picks, i = p.indexOf(id);
+        if(i >= 0) p.splice(i, 1); else p.push(id);
+        el.classList.toggle('picked', i < 0); el.setAttribute('aria-pressed', i < 0 ? 'true' : 'false'); el.querySelector('.box').textContent = i < 0 ? '✓' : '';
+        if(swapAllMustOnce() && !state.swapOnce){ state.swapOnce = true; const o = document.querySelector('.swap-all [data-action="swap-toggle-once"]'); if(o) setSwapCheck(o, true); }
+        document.querySelectorAll('.swap-all-btns button').forEach(b => { b.disabled = !p.length; });
+      } else if(action === 'swap-all-go'){
+        const p = state.swapAll ? [...state.swapAll.picks] : []; if(!p.length) return;
+        await swapSuggested(state.swapFor, p[0], p.slice(1));
+      } else if(action === 'swap-all-add'){
+        const p = state.swapAll ? [...state.swapAll.picks] : [], from = state.swapFor; if(!p.length || !progRunToday()) return;
+        state.swapFor = null; state.swapPause = false; state.swapAll = null; state.swapOnce = false;
+        await addExtrasToday(p, from); renderKeepInputs();
+        toast(p.length === 1 ? `Kommt als Nächstes: ${findExercise(p[0]).name}` : `${p.length} Übungen kommen als Nächstes.`);
       } else if(action === 'swap-close'){
-        state.swapFor = null; state.swapPause = false;
+        state.swapFor = null; state.swapPause = false; state.swapAll = null; state.swapOnce = false;
         renderKeepInputs();
       } else if(action === 'ex-menu'){
         state.exMenu = { exId: el.getAttribute('data-ex'), dayId: el.getAttribute('data-day'), confirmDel: false };
